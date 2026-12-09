@@ -458,10 +458,14 @@ class TrayIcon:
         """One retry tick after a refused ``NIM_ADD``."""
         if self._retries_left <= 0 or self._hwnd is None:
             return  # a tick already queued when the timer was killed
+        # A busy Explorer can report an add as failed (a timeout) although the
+        # icon got added; then NIM_ADD keeps failing for the existing uid while
+        # NIM_MODIFY succeeds - so a working modify also means "shown".
+        if self._notify(NIM_ADD, quiet=True) or self._notify(NIM_MODIFY, quiet=True):
+            self._icon_shown()  # stops the timer while _retries_left > 0
+            return
         self._retries_left -= 1
-        if self._notify(NIM_ADD, quiet=True):
-            self._icon_shown()
-        elif self._retries_left == 0:
+        if self._retries_left == 0:
             _user32.KillTimer(self._hwnd, _RETRY_TIMER_ID)
             log.warning(
                 "tray icon still not added after %d tries; waiting for the taskbar",

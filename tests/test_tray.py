@@ -289,8 +289,9 @@ def test_no_modify_while_the_icon_is_not_shown(win32, callbacks):
 
 
 def _refuse_add(msg, *a, **k):
-    # The shell refuses NIM_ADD (Explorer not up yet); every other message succeeds.
-    return 0 if msg == tray_mod.NIM_ADD else 1
+    # Explorer not up yet: the shell refuses NIM_ADD, and NIM_MODIFY too (there
+    # is no icon to modify); NIM_DELETE still answers success.
+    return 0 if msg in (tray_mod.NIM_ADD, tray_mod.NIM_MODIFY) else 1
 
 
 def _modifies(notify):
@@ -367,6 +368,43 @@ def test_retry_gives_up_after_the_limit(win32, callbacks, stubbed_user32):
     t._wndproc(4321, tray_mod.WM_TIMER, tray_mod._RETRY_TIMER_ID, 0)  # a late tick
     adds = [c for c in win32.notify.call_args_list if c.args[0] == tray_mod.NIM_ADD]
     assert adds == []
+
+
+def test_a_retry_that_succeeds_on_the_last_try_still_kills_the_timer(
+    win32, callbacks, stubbed_user32
+):
+    win32.notify.side_effect = _refuse_add
+    t = _tray(callbacks)
+    t.install()
+    for _ in range(29):  # tries 1..29 refused
+        t._wndproc(4321, tray_mod.WM_TIMER, tray_mod._RETRY_TIMER_ID, 0)
+    stubbed_user32.reset_mock()
+    win32.notify.side_effect = None
+    win32.notify.return_value = 1
+
+    t._wndproc(4321, tray_mod.WM_TIMER, tray_mod._RETRY_TIMER_ID, 0)  # try 30 works
+
+    killed = [c.args[:2] for c in stubbed_user32.KillTimer.call_args_list]
+    assert killed == [(4321, tray_mod._RETRY_TIMER_ID)]
+
+
+def test_a_retry_counts_an_icon_the_shell_already_has_as_shown(
+    win32, callbacks, stubbed_user32
+):
+    # The first add timed out but the icon got added: NIM_ADD now fails for the
+    # existing uid while NIM_MODIFY works.
+    win32.notify.side_effect = lambda msg, *a, **k: 0 if msg == tray_mod.NIM_ADD else 1
+    t = _tray(callbacks)
+    t.install()
+    stubbed_user32.reset_mock()
+
+    t._wndproc(4321, tray_mod.WM_TIMER, tray_mod._RETRY_TIMER_ID, 0)
+
+    killed = [c.args[:2] for c in stubbed_user32.KillTimer.call_args_list]
+    assert killed == [(4321, tray_mod._RETRY_TIMER_ID)]
+    win32.notify.reset_mock()
+    t.set_paused(True)
+    assert len(_modifies(win32.notify)) == 1
 
 
 def test_install_lets_taskbar_created_through_uipi(win32, callbacks, stubbed_user32):
