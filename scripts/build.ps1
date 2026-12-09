@@ -3,10 +3,10 @@
 #   .\asus-kbd-backlight-debug.exe  one file, WITH console + live log - for testing
 #
 # Neither build carries --uac-admin. Both start asInvoker and re-launch
-# themselves elevated once through ShellExecuteW "runas" (FR-7), the same code
+# themselves elevated once through ShellExecuteW "runas", the same code
 # path a source checkout takes. A requireAdministrator manifest would also
 # elevate the settings window, which runs from this same exe with --settings
-# and must stay unelevated (NFR-5) - and Explorer would raise a UAC prompt
+# and must stay unelevated - and Explorer would raise a UAC prompt
 # every time it is opened from the tray.
 #
 #   py -m pip install pyinstaller
@@ -53,7 +53,7 @@ $common = @(
     "--onefile", "--clean", "--noconfirm",
     "--paths", "src",
     "--distpath", "build\dist", "--workpath", "build\work", "--specpath", "build",
-    # tray + settings-window icons (FR-10), resolved at runtime via sys._MEIPASS
+    # tray + settings-window icons, resolved at runtime via sys._MEIPASS
     "--icon", "$root\assets\icon.ico",
     "--add-data", "$root\assets;assets",
     # lazily imported (backlight.py / autostart.py), so PyInstaller can miss them
@@ -64,7 +64,7 @@ $common = @(
     # Tcl/Tk runtime data always rides along via PyInstaller's tkinter hook
     "--hidden-import", "tkinter",
     # the settings window's toolkit, also imported lazily; its theme JSON and
-    # fonts are package data PyInstaller only picks up when told to (R-7)
+    # fonts are package data PyInstaller only picks up when told to
     "--hidden-import", "customtkinter",
     "--collect-data", "customtkinter",
     # first-party modules reached only through function-level imports in app.py

@@ -39,5 +39,5 @@ different `device_id`, different level mapping) are wanted too.
 ## Privacy-sensitive code
 
 `src/asus_kbd_backlight/hook.py` installs a global keyboard hook. Any change to
-the hook callback must keep it to "timestamp only, no key data" (PRD NFR-3) and
+the hook callback must keep it to "timestamp only, no key data" and
 must be called out explicitly in the PR description.

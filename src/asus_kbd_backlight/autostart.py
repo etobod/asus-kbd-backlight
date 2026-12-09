@@ -1,4 +1,4 @@
-"""Start-with-Windows via a Task Scheduler logon task (FR-12, R-8).
+"""Start-with-Windows via a Task Scheduler logon task.
 
 The daemon needs Administrator rights, and the Startup folder / ``HKCU\\Run``
 can only start it unelevated - it would then ask for UAC at every logon. The
@@ -8,14 +8,14 @@ privileges* — it starts the daemon elevated at logon with **no** UAC prompt.
 The **elevated daemon** owns the task: :func:`reconcile` is called at startup
 and after every live config reload, and creates / refreshes / deletes the entry
 to match ``cfg.autostart``. The unelevated settings window never touches the
-scheduler (NFR-5) — it only flips the ``autostart`` key in ``config.toml`` and
+scheduler — it only flips the ``autostart`` key in ``config.toml`` and
 the daemon reacts.
 
 Every Task Scheduler call goes through ``win32com`` ``Schedule.Service``; no new
 dependency (pywin32 is already required) and no ``schtasks.exe`` string
 quoting. The COM object is injectable so :func:`reconcile`'s create/refresh/
 delete/no-op decision is unit-tested against a fake service; the actual logon
-is manual (TEST-PLAN).
+is manual.
 """
 
 from __future__ import annotations
@@ -149,7 +149,7 @@ def reconcile(enabled: bool, *, service: object | None = None) -> bool:
     ``enabled`` → create it, or refresh its action path if it already exists
     (self-heals a moved exe). ``not enabled`` → delete it if present. Any COM
     failure is logged and swallowed (returning ``False``): a scheduler hiccup
-    must never take the daemon down (R-8), but an explicit
+    must never take the daemon down, but an explicit
     ``--install-task`` / ``--uninstall-task`` needs the real exit code.
     """
     try:

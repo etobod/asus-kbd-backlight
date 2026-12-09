@@ -1,4 +1,4 @@
-"""Asset lookup, frozen and from a source checkout (FR-10)."""
+"""Asset lookup, frozen and from a source checkout."""
 
 import sys
 

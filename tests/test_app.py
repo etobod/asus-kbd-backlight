@@ -203,7 +203,7 @@ def test_autostart_reconciler_applies_a_single_change(queued_threads):
 
 
 def test_autostart_reconciler_skips_a_request_superseded_before_it_ran(queued_threads):
-    # Two toggles land within one poll window (FR-11/FR-12 interaction): the
+    # Two toggles land within one poll window (live reload meets autostart): the
     # thread for the *first* toggle must not clobber the second with a stale
     # value even if it happens to acquire the lock first.
     calls = []

@@ -1,12 +1,11 @@
-"""System-tray icon, context menu and pause/resume (FR-8).
+"""System-tray icon, context menu and pause/resume.
 
 The tray is a hidden top-level window that lives on the daemon's **one**
-message-pump thread (NFR-6): Windows calls its ``WndProc`` from the same
+message-pump thread: Windows calls its ``WndProc`` from the same
 ``GetMessage``/``DispatchMessage`` loop that services the keyboard hook, so no
 second message loop is introduced. It is a real (never-shown) top-level window
 rather than a message-only one, because ``message-only`` windows do not receive
-the broadcast ``TaskbarCreated`` message Explorer sends after a restart
-(NFR-8).
+the broadcast ``TaskbarCreated`` message Explorer sends after a restart.
 
 Every Win32 call is a thin wrapper and the menu-id -> callback mapping is a
 plain method (:meth:`TrayIcon._dispatch`), so the dispatch table, the tooltip
@@ -69,7 +68,7 @@ _TIP_MAX = 128
 
 # Poll the status text on a WM_TIMER (pump thread, so Shell_NotifyIcon stays on
 # the window's own thread) and push a NIM_MODIFY only when it actually changed -
-# this is how a live config reload's new timeout reaches the tooltip (FR-11).
+# this is how a live config reload's new timeout reaches the tooltip.
 _TOOLTIP_TIMER_ID = 1
 _TOOLTIP_TIMER_MS = 2000
 
@@ -119,7 +118,7 @@ class WNDCLASSW(ctypes.Structure):
 
 
 # Handle-returning calls need an explicit restype or the 64-bit value is
-# truncated to c_int (the trap that broke SetWindowsHookEx - see DESIGN).
+# truncated to c_int (the trap that broke SetWindowsHookEx).
 _kernel32.GetModuleHandleW.restype = wintypes.HMODULE
 _kernel32.GetModuleHandleW.argtypes = (wintypes.LPCWSTR,)
 _user32.RegisterClassW.restype = wintypes.ATOM
@@ -406,7 +405,7 @@ class TrayIcon:
 
         Must be called on the thread that runs the message loop. Raises
         ``OSError`` when the window cannot be created; the caller logs it and
-        continues headless (NFR-7). A refused icon add is not an error: the
+        continues headless. A refused icon add is not an error: the
         window stays and the icon is marked missing.
         """
         if self._hwnd is not None:

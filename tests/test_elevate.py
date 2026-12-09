@@ -1,6 +1,6 @@
-"""FR-7: elevate once, never twice, never for the settings window.
+"""Elevate once, never twice, never for the settings window.
 
-The UAC prompt itself is manual (TEST-PLAN); what is pinned here is the
+The UAC prompt itself is manual; what is pinned here is the
 decision table around it and the shape of the child command line, because a
 mistake there is either a prompt loop or a silently unelevated daemon.
 """
@@ -50,7 +50,7 @@ def test_no_relaunch_when_env_guard_set():
 
 @pytest.mark.parametrize("flag", ["settings", "no_elevate", "dry_run"])
 def test_no_relaunch_for_opted_out_commands(flag):
-    # --settings must never elevate (NFR-5); --dry-run touches no hardware.
+    # --settings must never elevate; --dry-run touches no hardware.
     assert not elevate.should_elevate(_args(**{flag: True}), admin=False, env={})
 
 
@@ -168,7 +168,7 @@ def test_cli_exposes_the_elevation_flags():
     assert args.settings and args.no_elevate
 
 
-# --- de-elevated settings spawn (NFR-5) ----------------------------------
+# --- de-elevated settings spawn ------------------------------------------
 
 
 def test_windowless_launch_command_from_source_runs_the_module_via_pythonw(fake_exe):
@@ -217,7 +217,7 @@ def test_spawn_settings_elevated_hands_off_to_explorer_never_runas(monkeypatch):
     monkeypatch.setattr(elevate, "is_admin", lambda: True)
     monkeypatch.setattr(
         elevate, "_shell_execute_runas",
-        lambda *a: pytest.fail("runas raises integrity - the opposite of NFR-5"),
+        lambda *a: pytest.fail("runas raises integrity - the settings window must stay unelevated"),
     )
     monkeypatch.setattr(
         elevate.subprocess, "Popen",
@@ -316,8 +316,9 @@ def test_spawn_via_explorer_writes_a_shortcut_and_hands_it_to_explorer(
     assert shortcut.WorkingDirectory == str(tmp_path)
 
     # Explorer, not us, does the actual launch - the "elevated Popen" trap
-    # NFR-5 exists for is only reachable via CreateProcess-family calls, and
-    # explorer.exe (already running, medium integrity) is what we hand off to.
+    # behind an elevated settings window is only reachable via
+    # CreateProcess-family calls, and explorer.exe (already running, medium
+    # integrity) is what we hand off to.
     assert calls == [["explorer.exe", lnk_path]]
 
 

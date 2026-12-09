@@ -1,13 +1,13 @@
-"""The unelevated settings window (FR-9, FR-11, FR-13, NFR-5).
+"""The unelevated settings window.
 
 A small, transient window launched as a **separate, unelevated process** from
 the tray's *Settings* entry. It reads ``config.toml``, lets the user change the
 three user-facing keys, writes the file back through :func:`config.save` and
 exits. The running daemon notices the changed file on its next poll and applies
-it live (FR-11); this process never talks to the daemon directly.
+it live; this process never talks to the daemon directly.
 
-**Toolkit.** ``customtkinter`` over stdlib ``tkinter``, as PRD section 13
-specifies. A plain-``tkinter`` version shipped briefly (the R-7 fallback) and
+**Toolkit.** ``customtkinter`` over stdlib ``tkinter``, for its look. A
+plain-``tkinter`` version shipped briefly (to avoid the dependency) and
 looked the part of one: Motif-era ``tk.Scale`` sliders, hard 1-px boxed frames,
 and - with no DPI awareness - a bitmap-stretched, blurry window at 125/150 %
 display scaling. customtkinter brings rounded cards, a real snapping slider
@@ -35,7 +35,7 @@ from asus_kbd_backlight import __version__, config, paths
 
 log = logging.getLogger(__name__)
 
-# --- fixed night palette (PRD section 13) -----------------------------------
+# --- fixed night palette ---------------------------------------------------
 PALETTE: dict[str, str] = {
     "bg": "#141824",             # window ground (deep navy)
     "surface": "#1C2233",        # the two group cards
@@ -71,8 +71,8 @@ def clamp_timeout(raw: object, *, fallback: int = int(config.DEFAULT_TIMEOUT)) -
     ``"600"`` -> 60, ``0`` -> 1, ``3.6`` -> 4, ``2.5`` -> 3 (half-up, not
     Python's round-half-to-even), anything unparseable or non-finite
     (``"inf"``, ``"1e999"``, ``"nan"``) -> ``fallback``. The slider only rests
-    on whole seconds, so the entry box is normalised the same way (FR-9: "the
-    box clamps to range, the two stay in sync").
+    on whole seconds, so the entry box is normalised the same way (the
+    box clamps to range, the two stay in sync).
     """
     try:
         value = math.floor(float(str(raw).strip()) + 0.5)
@@ -116,7 +116,7 @@ def contrast_ratio(a: str, b: str) -> float:
 
 
 def letter_spaced(text: str) -> str:
-    """Section headers are letter-spaced (PRD section 13), but Tk has no
+    """Section headers are letter-spaced, but Tk has no
     tracking: put a hair space between the letters of each word."""
     return " ".join(" ".join(word) for word in text.split(" "))
 
@@ -132,13 +132,14 @@ def build_config(
     """A new :class:`~asus_kbd_backlight.config.Config` from the shown values.
 
     ``device_id`` is carried over from ``base`` untouched: it stays file-only,
-    with no control in the window (PRD open question 7). The timeout is
-    carried over too while ``timeout_touched`` is false: the file may hold one
-    the slider cannot show exactly (``300``, ``2.5`` - legal, but outside its
-    whole 1-60 s), and opening Settings just to flip the autostart switch must
-    not rewrite it. Once the user has touched the timeout controls, the shown
-    value is saved - including the edge value (``60`` for a file's ``300``),
-    which comparing values alone could never tell apart from "untouched".
+    with no control in the window (a hardware-probe value most users never
+    touch). The timeout is carried over too while ``timeout_touched`` is
+    false: the file may hold one the slider cannot show exactly (``300``,
+    ``2.5`` - legal, but outside its whole 1-60 s), and opening Settings just
+    to flip the autostart switch must not rewrite it. Once the user has
+    touched the timeout controls, the shown value is saved - including the
+    edge value (``60`` for a file's ``300``), which comparing values alone
+    could never tell apart from "untouched".
     """
     timeout = float(clamp_timeout(timeout_s)) if timeout_touched else base.timeout
     return replace(
@@ -153,9 +154,9 @@ def centered_in(
     work_area: tuple[int, int, int, int], size: tuple[int, int]
 ) -> tuple[int, int]:
     """Top-left corner that centres a ``size`` window in a monitor's
-    ``(left, top, right, bottom)`` work area (PRD section 13: "centred on the
-    screen that has the cursor"). Never above/left of the work area, even for
-    a window larger than it; coordinates may be negative on a monitor left of
+    ``(left, top, right, bottom)`` work area (the window opens on the screen
+    that has the cursor). Never above/left of the work area, even for a window
+    larger than it; coordinates may be negative on a monitor left of
     or above the primary one."""
     left, top, right, bottom = work_area
     width, height = size
@@ -177,7 +178,7 @@ def _user32():
     """``user32`` with every prototype this module uses declared once.
 
     Handle-returning calls need an explicit ``restype`` or ctypes truncates the
-    64-bit handle to ``c_int`` (the trap DESIGN.md records for
+    64-bit handle to ``c_int`` (the trap that once broke
     ``SetWindowsHookEx``); declaring them all here means a new call site can't
     forget. Loaded lazily: only the settings process on Windows needs it.
     """
@@ -392,7 +393,7 @@ def _toplevel_hwnd(root) -> int:
 # --- the window ---------------------------------------------------------------
 
 _FONT_FAMILY = "Segoe UI"
-# Inner width of a card (PRD FR-9: a ~380 px wide window, 24 px outer padding,
+# Inner width of a card (a ~380 px wide window, 24 px outer padding,
 # 16 px card padding). Sizes are customtkinter's unscaled pixels; it applies
 # the monitor's DPI scaling itself.
 _CONTENT_WIDTH = 300
@@ -589,8 +590,8 @@ class SettingsWindow:
         self._sync_entry()
 
     def _refresh_level_ticks(self) -> None:
-        """Highlight the tick under the chosen detent (PRD: the selected stop
-        is echoed)."""
+        """Highlight the tick under the chosen detent so the selected stop
+        is echoed."""
         chosen = self._level.get()
         if chosen == self._ticks_shown:
             return  # called on every drag motion; relayout only on a new detent

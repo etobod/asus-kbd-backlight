@@ -1,6 +1,6 @@
 """System-wide low-level keyboard hook (``WH_KEYBOARD_LL``).
 
-Privacy note (NFR-3): the callback records a monotonic timestamp and nothing
+Privacy note: the callback records a monotonic timestamp and nothing
 else. It never inspects the virtual key code, accumulates no data, writes
 nothing to disk, and opens no network connection. This is the entire security
 surface of the tool — the callback below is deliberately trivial so it can be
@@ -48,7 +48,7 @@ class KeyboardIdleHook:
     """Installs a keyboard-only hook and exposes the time of the last keystroke.
 
     Pointer devices (mouse, touchpad) do not pass through ``WH_KEYBOARD_LL``,
-    so ``last_key`` advances only on real key events (FR-2).
+    so ``last_key`` advances only on real key events.
     """
 
     def __init__(self) -> None:

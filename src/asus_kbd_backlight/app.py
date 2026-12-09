@@ -1,8 +1,8 @@
 """Wiring: keyboard-idle hook -> state machine -> backlight.
 
-The hook thread does no work beyond stamping a timestamp (NFR-1). A separate
+The hook thread does no work beyond stamping a timestamp. A separate
 worker thread compares that timestamp against the timeout and issues a control
-call *only* when the desired state changes (NFR-2).
+call *only* when the desired state changes.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from asus_kbd_backlight.hook import KeyboardIdleHook, pump_messages
 
 POLL_INTERVAL = 0.05  # 50 ms -> well inside the <500 ms turn-off target
 FAIL_RETRY_INTERVAL = 3.0  # while backlight control is failing, don't re-hit WMI every tick
-CONFIG_POLL_TICKS = 20  # re-read config.toml every 20th tick (~1 s) for live reload (FR-11)
+CONFIG_POLL_TICKS = 20  # re-read config.toml every 20th tick (~1 s) for live reload
 WM_QUIT = 0x0012
 
 log = logging.getLogger("asus_kbd_backlight")
@@ -56,7 +56,7 @@ class Controller:
         # thread that owns the CoInitialize apartment and the cached WMI
         # objects.
         self._paused = False
-        # Live config reload (FR-11): the worker re-reads config_path ~1x/s and
+        # Live config reload: the worker re-reads config_path ~1x/s and
         # swaps _cfg under this lock. None disables the watch. CLI overrides
         # (--timeout / --on-level) are re-applied on top of every reload so a
         # hand-edit to the *other* keys is still picked up.
@@ -64,7 +64,7 @@ class Controller:
         self._overrides = dict(overrides or {})
         # Called (on the worker thread) with the new value when a reload flips
         # cfg.autostart, so the elevated daemon can reconcile the scheduler
-        # task (FR-12). None in --dry-run and off Windows.
+        # task. None in --dry-run and off Windows.
         self._on_autostart_change = on_autostart_change
         self._cfg_lock = threading.Lock()
         self._cfg_raw = self._read_config()
@@ -94,7 +94,7 @@ class Controller:
             return None
 
     def _reload_config_if_changed(self) -> None:
-        """Swap in a fresh config if the watched file changed (FR-11).
+        """Swap in a fresh config if the watched file changed.
 
         Runs only on the worker thread. A malformed file is logged once and the
         running config kept; timeout / level changes take effect on the next
@@ -150,7 +150,7 @@ class Controller:
         # `cfg`, when given, is the config tick() already fetched (one lock
         # acquire per tick instead of one here plus one in tick()'s own read).
         if on and self._paused:
-            # Never assert the backlight on while paused (FR-8). A tick that
+            # Never assert the backlight on while paused. A tick that
             # read `_paused` as False and was then preempted by pause() can
             # still land here with on=True.
             return
@@ -164,7 +164,7 @@ class Controller:
         try:
             self._backlight.set_level(level)
         except Exception as exc:  # noqa: BLE001
-            # NFR-4: no backlight fault may desync our model or kill the worker
+            # No backlight fault may desync our model or kill the worker
             # thread. Leave _is_on unchanged, retry after the backoff, and log a
             # repeating failure only once.
             msg = str(exc)
@@ -185,7 +185,7 @@ class Controller:
         if self._tick_count % CONFIG_POLL_TICKS == 0:
             self._reload_config_if_changed()
         if self._paused:
-            # FR-8: hold the backlight off, ignore keystrokes. pause() only set
+            # Hold the backlight off, ignore keystrokes. pause() only set
             # the flag; this tick (on the worker thread) is what actually turns
             # the light off, and keeps re-asserting off every 50 ms so a WMI
             # back-off that was mid-flight at pause() is still retried.
@@ -201,7 +201,7 @@ class Controller:
         return self._paused
 
     def pause(self) -> None:
-        """Stop reacting to keystrokes; the worker turns the backlight off (FR-8).
+        """Stop reacting to keystrokes; the worker turns the backlight off.
 
         Called from the message-pump thread (tray Pause). It only sets the flag
         — the worker's next tick (~50 ms) issues the actual backlight call, so
@@ -223,8 +223,8 @@ class Controller:
 
     def _run(self) -> None:
         # Every backlight/COM call happens on this one thread. The first tick
-        # sees last_key == 0.0, so it immediately drives the backlight off
-        # (FR-1); the last one restores the off state before we exit (FR-6).
+        # sees last_key == 0.0, so it immediately drives the backlight off;
+        # the last one restores the off state before we exit.
         while not self._stop.is_set():
             self.tick()
             self._stop.wait(POLL_INTERVAL)
@@ -243,7 +243,7 @@ class Controller:
             # WMI call); the backlight could still be on. Hook removal below is
             # unconditional and still correct.
             log.warning("worker did not stop within 2s; backlight may still be lit")
-        self._hook.uninstall()        # FR-6: hand keyboard control back to the system
+        self._hook.uninstall()        # hand keyboard control back to the system
         log.info("stopped, keyboard hook removed")
 
 
@@ -301,11 +301,11 @@ def _install_console_ctrl_handler(thread_id: int) -> object | None:
 
 
 def _launch_settings(config_path: Path | None) -> None:
-    """Open the settings window as a separate, unelevated process (NFR-5).
+    """Open the settings window as a separate, unelevated process.
 
     Spawned on a throwaway thread: borrowing the shell token and creating the
     process can take a beat, and this is called from the message-pump thread
-    that also services the low-level keyboard hook (NFR-6) - blocking it risks
+    that also services the low-level keyboard hook - blocking it risks
     ``LowLevelHooksTimeout`` dropping keystrokes.
     """
     from asus_kbd_backlight import elevate
@@ -324,11 +324,11 @@ def _install_tray(controller: Controller, config_path: Path | None = None):
     """Create the tray icon on the current (message-pump) thread.
 
     Returns the ``TrayIcon`` or ``None``; a failure to create it is logged and
-    the daemon carries on headless (NFR-7).
+    the daemon carries on headless.
     """
     if sys.platform != "win32":
         return None
-    # NFR-7: nothing here may take the daemon down. The import, the ctypes
+    # Nothing here may take the daemon down. The import, the ctypes
     # symbol wiring at module load, the TrayIcon build and install() all funnel
     # into "log it and run headless" - main() has already installed the hook
     # and started the worker by this point.
@@ -433,7 +433,7 @@ def _needs_admin_in_place(args: argparse.Namespace) -> str | None:
 
 
 def _manages_autostart(args: argparse.Namespace, *, admin: bool = True) -> bool:
-    """Whether this daemon run owns the Task Scheduler entry (FR-12).
+    """Whether this daemon run owns the Task Scheduler entry.
 
     Only for a real, default-location, **elevated** run: never in
     ``--dry-run``, never off Windows, never with an explicit ``--config`` (the
@@ -495,7 +495,7 @@ def main(argv: list[str] | None = None) -> int:
         # is the exe's folder, so it must be handed an absolute path.
         args.config = args.config.resolve()
 
-    # FR-7: decide elevation before configuring logging, so the unelevated
+    # Decide elevation before configuring logging, so the unelevated
     # parent never opens the rotating log file. The child is re-launched with
     # the same argv plus --no-elevate, so this happens at most once.
     admin = is_admin()
@@ -553,7 +553,7 @@ def main(argv: list[str] | None = None) -> int:
         log.info("set level %d - done", args.set)
         return 0
 
-    # Always watch the file the config came from (FR-11: it is the source of
+    # Always watch the file the config came from (it is the source of
     # truth). Any --timeout / --on-level override is re-applied on top of each
     # reload, so a hand-edit to the other keys still takes effect while an
     # explicit override is never undone.
@@ -565,8 +565,8 @@ def main(argv: list[str] | None = None) -> int:
 
         if not watch_path.exists():
             # First run: write the file so the "Start with Windows" checkbox
-            # has a visible state, then register the task once (silently -
-            # PRD open question 10).
+            # has a visible state, then register the task once (silently: the
+            # ticked checkbox and the log show it).
             try:
                 config.save(config.load(None), watch_path)
             except OSError as exc:
@@ -575,7 +575,7 @@ def main(argv: list[str] | None = None) -> int:
         # Off-thread from the very first reconcile too: Schedule.Service COM
         # can block for tens of ms, sometimes much longer under load, and this
         # is literally the process the registered logon trigger launches -
-        # FR-1 (forced off at startup) and hook installation below must not
+        # Forcing the light off at startup and hook installation below must not
         # wait on it. Routed through the same reconciler as the live-reload
         # path so the two can never race each other into a stale end state.
         on_autostart_change(cfg.autostart)
@@ -594,7 +594,7 @@ def main(argv: list[str] | None = None) -> int:
     if _kernel32 is not None:
         _ctrl_cb = _install_console_ctrl_handler(_kernel32.GetCurrentThreadId())
 
-    tray = _install_tray(controller, args.config)  # same thread as pump_messages() (NFR-6)
+    tray = _install_tray(controller, args.config)  # same thread as pump_messages()
 
     log.info("running - type to light the keyboard; Ctrl+C or close this window to quit")
     try:

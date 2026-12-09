@@ -1,10 +1,10 @@
-"""FR-9 / FR-13 / NFR-5: the settings window.
+"""The settings window.
 
 The pure helpers (seconds clamp, brightness index <-> level mapping, the fixed
 night palette, letter spacing, building the saved Config) are tested without a
 screen. The widget tests below build the real customtkinter window - withdrawn,
 with an injected ``save`` - and skip if Tk cannot start; what it *looks* like
-is still the user's call (TEST-PLAN: FR-9/FR-13 are partly manual).
+is still the user's call (partly manual).
 """
 
 from __future__ import annotations
@@ -69,7 +69,7 @@ def test_palette_avoids_pure_black_and_white():
 def test_palette_contrast_is_readable_but_not_maxed():
     p = app_settings.PALETTE
     # Body text sits on the card surface; keep it comfortably readable (>= 7:1)
-    # without slamming into the 21:1 pure-contrast ceiling FR-13 warns against.
+    # without slamming into the 21:1 pure-contrast ceiling the night theme avoids.
     body = app_settings.contrast_ratio(p["surface"], p["text"])
     assert 7.0 <= body <= 14.0
     # Muted text (headers, ticks, version) is dimmer but still legible.
@@ -93,7 +93,7 @@ def test_build_config_uses_the_shown_values_and_keeps_device_id():
     assert built.timeout == 12.0
     assert built.on_level == 3
     assert built.autostart is False
-    assert built.device_id == 0x00050099  # untouched: file-only (PRD open q7)
+    assert built.device_id == 0x00050099  # untouched: file-only (no control in the window)
 
 
 def test_build_config_clamps_an_out_of_range_timeout():

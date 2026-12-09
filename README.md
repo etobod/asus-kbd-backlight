@@ -102,6 +102,8 @@ task — the scheduled entry always uses the default config location.)
 Edits are applied live — save the file (or use the settings window) and the
 running daemon picks the change up within about a second, no restart.
 
+A commented sample of every key is in [`config.example.toml`](config.example.toml).
+
 ### Settings window
 
 Right-click the tray icon → **Settings** (or run `asus-kbd-backlight --settings`)
@@ -141,11 +143,6 @@ Reported by users in ASUS and G-Helper forum threads: Zenbook S14, Zenbook S16 (
 Out of scope for this project, but since people arrive here looking for it: the only known way is a hardware modification — a resistor in series on the keyboard backlight FFC cable. A 22 Ω resistor takes measured current on a Zenbook S16 from 104/170/259 mA down to 28/45/68 mA across the three levels; 33 Ω or 47 Ω goes darker still.
 
 Documented, with photos and a parts list, in [g-helper discussion #3731](https://github.com/seerge/g-helper/discussions/3731). It voids your warranty. It is not my mod and I have not tried it.
-
-## Documents
-
-- [PRD](docs/PRD.md) — requirements, non-goals, risks
-- [DESIGN](docs/DESIGN.md) — implementation notes
 
 ## License
 

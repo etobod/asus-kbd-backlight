@@ -6,6 +6,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+- The design documents under `docs/` are removed, and the sample config is now
+  `config.example.toml` at the repo root.
+- The header comment written into `config.toml` no longer cites a requirement id.
+
 ### Fixed
 - The app no longer exits at logon when the taskbar is not ready yet; it keeps
   running without the tray icon.

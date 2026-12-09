@@ -1,4 +1,4 @@
-"""Generate assets/icon.ico and assets/icon-paused.ico (FR-10).
+"""Generate assets/icon.ico and assets/icon-paused.ico.
 
 Stdlib only — no Pillow, no ImageMagick, no Inkscape. The icon is drawn
 procedurally rather than rasterised from an SVG so that regenerating it needs
@@ -6,8 +6,8 @@ nothing but the interpreter that already builds the project:
 
     python scripts/make-icon.py
 
-The design (PRD s13 palette): a backlit keycap on a deep navy ground with a
-soft rose glow leaking out from under it. The paused variant is the same shape
+The design (the settings window's night palette): a backlit keycap on a deep
+navy ground with a soft rose glow leaking out from under it. The paused variant is the same shape
 desaturated, with the glow removed - it must read as "off" at 16 px.
 
 Both .ico files are committed, so this script only runs when the design
@@ -25,7 +25,7 @@ from pathlib import Path
 SIZES = (16, 24, 32, 48, 256)
 SS = 4  # supersampling factor -> cheap antialiasing
 
-# Palette (PRD s13). RGB, 0-255.
+# Palette (the settings window's PALETTE). RGB, 0-255.
 GLOW = (199, 127, 160)      # slider-knob rose, used for the light leak
 CAP_TOP = (44, 54, 80)      # keycap face, lit edge
 CAP_BOTTOM = (22, 27, 41)   # keycap face, shadowed edge
@@ -95,7 +95,7 @@ def _sample(u: float, v: float, *, paused: bool) -> Pixel:
 
     if paused:
         # Desaturate everything that survived: the tray must show "off" at a
-        # glance, without relying on colour vision (FR-10).
+        # glance, without relying on colour vision.
         grey = int(round(0.299 * px[0] + 0.587 * px[1] + 0.114 * px[2]))
         px = (grey, grey, grey, px[3])
 

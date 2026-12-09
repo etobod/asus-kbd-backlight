@@ -65,7 +65,7 @@ def test_tick_tracks_idle_timeout():
 
 
 def test_continuous_typing_keeps_it_steady_no_flicker():
-    # FR-3: while the user keeps typing, the backlight is driven ON exactly once
+    # While the user keeps typing, the backlight is driven ON exactly once
     # and never toggled - _apply is a no-op once the state matches.
     c = _make(timeout=0.2)
     c._backlight = _FlakyBacklight(fail_times=0)  # counts set_level() calls
@@ -83,7 +83,7 @@ def test_continuous_typing_keeps_it_steady_no_flicker():
 
 
 def test_apply_swallows_non_backlighterror():
-    # NFR-4: no backlight fault may propagate out of _apply / kill the worker.
+    # No backlight fault may propagate out of _apply / kill the worker.
     c = _make()
     c._backlight = _FlakyBacklight(fail_times=1, exc=RuntimeError("unexpected com_error"))
     c._apply(on=True)  # must not raise
@@ -122,7 +122,7 @@ def test_apply_backs_off_on_persistent_failure():
 
 
 def test_pause_forces_off_and_ignores_keystrokes():
-    # FR-8: Pause stops idle tracking; the worker's next tick turns the light
+    # Pause stops idle tracking; the worker's next tick turns the light
     # off (pause() itself never issues a backlight call - that must stay on the
     # worker thread). It then stays off however much the user types.
     c = _make(timeout=5.0)
@@ -158,7 +158,7 @@ def test_toggle_pause_reports_the_new_state():
 
 
 def test_paused_apply_refuses_a_raced_on():
-    # FR-8 race: a worker tick that read _paused as False, was preempted while
+    # Pause race: a worker tick that read _paused as False, was preempted while
     # pause() ran, and then resumes with on=True must not relight the keyboard.
     c = _make(timeout=5.0)
     c.pause()
@@ -173,7 +173,7 @@ def test_paused_apply_refuses_a_raced_on():
 
 
 def test_paused_tick_keeps_retrying_off_after_a_failed_pause():
-    # FR-8 + NFR-4: if a WMI failure back-off is in progress, the first paused
+    # Pause during a WMI failure back-off: the first paused
     # tick's _apply(on=False) bails; a later paused tick must still drive the
     # light off once the back-off elapses, not give up for the whole pause.
     c = _make(timeout=5.0)
@@ -191,8 +191,8 @@ def test_paused_tick_keeps_retrying_off_after_a_failed_pause():
 
 
 def test_live_reload_swaps_config_and_issues_no_backlight_call(tmp_path):
-    # FR-11: a hand-edit to config.toml is picked up while running; a reload is
-    # never a control call (NFR-2) - only a later tick acts on the new value.
+    # A hand-edit to config.toml is picked up while running; a reload is
+    # never a control call - only a later tick acts on the new value.
     path = tmp_path / "config.toml"
     config.save(config.Config(timeout=3.0, on_level=1), path)
     c = _make(timeout=3.0, config_path=path)
@@ -289,7 +289,7 @@ def test_live_reload_keeps_watching_but_reapplies_cli_overrides(tmp_path):
 
 
 def test_live_reload_notifies_on_autostart_change(tmp_path):
-    # FR-12: a flipped autostart key reaches the daemon's reconcile hook.
+    # A flipped autostart key reaches the daemon's reconcile hook.
     path = tmp_path / "config.toml"
     config.save(config.Config(autostart=True), path)
     seen = []
@@ -347,7 +347,7 @@ def test_reload_runs_on_every_20th_tick(tmp_path, monkeypatch):
 
 
 def test_run_turns_backlight_off_on_exit():
-    # FR-6: the worker's trailing _apply(on=False) restores the off state.
+    # The worker's trailing _apply(on=False) restores the off state.
     c = _make(timeout=5.0)
     c._hook.last_key = time.monotonic()       # "just typed" -> worker turns it on
     t = threading.Thread(target=c._run, daemon=True)
@@ -361,7 +361,7 @@ def test_run_turns_backlight_off_on_exit():
 
 
 def test_stop_warns_when_worker_hangs(caplog):
-    # NFR-1/FR-6 gap: a stuck worker must be reported, hook still removed.
+    # Shutdown gap: a stuck worker must be reported, hook still removed.
     c = _make()
     hang = threading.Event()
     c._worker = threading.Thread(target=hang.wait, daemon=True)

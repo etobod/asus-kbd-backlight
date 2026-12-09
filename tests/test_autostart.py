@@ -1,6 +1,6 @@
-"""FR-12 / R-8: the daemon reconciles a Task Scheduler logon entry.
+"""The daemon reconciles a Task Scheduler logon entry.
 
-The real registration and the actual logon are manual (TEST-PLAN). What is
+The real registration and the actual logon are manual. What is
 pinned here is :func:`autostart.reconcile`'s create / refresh / delete / no-op
 decision and that no COM failure escapes it.
 """

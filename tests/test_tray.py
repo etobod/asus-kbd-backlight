@@ -1,6 +1,6 @@
-"""FR-8: the tray dispatch table, tooltip text and Explorer-restart re-add.
+"""The tray dispatch table, tooltip text and Explorer-restart re-add.
 
-The window itself, the menu pixels and the icon swap are manual (TEST-PLAN);
+The window itself, the menu pixels and the icon swap are manual;
 what is pinned here is that a menu id reaches the right callback, that a
 handler blowing up cannot crash the message pump, that ``TaskbarCreated``
 re-adds the icon, and that the tooltip tracks the pause state. Every Win32 call

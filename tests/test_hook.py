@@ -1,4 +1,4 @@
-"""NFR-3 (privacy): the keyboard hook callback records only a timestamp.
+"""Privacy: the keyboard hook callback records only a timestamp.
 
 Structural, not exhaustive — but it fails loudly if a future edit makes the
 callback inspect or stash anything derived from the key event.

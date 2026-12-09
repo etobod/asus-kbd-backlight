@@ -1,4 +1,4 @@
-"""Locating bundled assets, frozen or not (FR-10).
+"""Locating bundled assets, frozen or not.
 
 PyInstaller unpacks ``--add-data`` payloads into a temporary directory whose
 path it exposes as ``sys._MEIPASS``. Running from a source checkout there is no
@@ -24,7 +24,7 @@ def asset(name: str) -> Path | None:
     """Path to a bundled asset, or ``None`` if it is not there.
 
     Callers must tolerate ``None``: a missing icon degrades the tray to its
-    default icon, it does not stop the daemon (NFR-7).
+    default icon, it does not stop the daemon.
     """
     path = asset_dir() / name
     return path if path.is_file() else None

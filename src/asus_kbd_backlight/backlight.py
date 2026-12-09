@@ -3,8 +3,7 @@
 Brightness is written through the ``AsusAtkWmi_WMNB`` class, method ``DEVS``
 (``[in] uint32 Device_ID, [in] uint32 Control_status, [out] uint32 result``),
 targeting ``Device_ID = 0x00050021`` by default. State is never read back
-(``DSTS`` is unreliable across firmware); callers track it internally (FR-1,
-R-3).
+(``DSTS`` is unreliable across firmware); callers track it internally.
 
 ``DEVS`` is invoked with ``ExecMethod_`` **on the queried instance** (not the
 class object, which WMI rejects) using an ``InParameters`` template taken from
@@ -41,7 +40,7 @@ def encode_control_status(level: int) -> int:
 
     Bit 7 ("apply now") plus the 0..3 level. Kept as a standalone, testable
     function because dropping bit 7 is invisible to every test and to
-    ``--dry-run`` yet ships a keyboard that never lights (see DESIGN).
+    ``--dry-run`` yet ships a keyboard that never lights (the EC drops a bare level).
     """
     if level not in _VALID_LEVELS:
         raise ValueError(f"level must be 0-3, got {level!r}")
@@ -49,7 +48,7 @@ def encode_control_status(level: int) -> int:
 
 
 class BacklightError(RuntimeError):
-    """A hardware communication failure while setting brightness (NFR-4)."""
+    """A hardware communication failure while setting brightness."""
 
 
 class Backlight(Protocol):
@@ -85,7 +84,7 @@ class WmiBacklight:
             return self._instance, self._devs
 
         # Everything here can raise a bare pywin32 com_error / ImportError. Any
-        # of it escaping would kill the worker thread (NFR-4), so the whole body
+        # of it escaping would kill the worker thread, so the whole body
         # funnels into BacklightError, and the cache is populated only once both
         # objects exist (a half-set cache would wedge every later call).
         try:

@@ -37,7 +37,7 @@ def test_nullbacklight_records_level():
 
 
 def test_wmibacklight_wraps_com_failure_and_leaves_cache_empty(monkeypatch):
-    """A raw COM failure in _bind must become BacklightError, not escape (NFR-4),
+    """A raw COM failure in _bind must become BacklightError, not escape,
     and must not half-populate the cache."""
     import win32com.client
 

@@ -1,11 +1,11 @@
-"""Self-elevation (FR-7).
+"""Self-elevation.
 
 Backlight control writes through ATKACPI and the low-level hook has to see keys
 typed into elevated windows, so the daemon needs Administrator rights. Both
 the frozen builds and a source checkout run ``asInvoker`` (no
 ``requireAdministrator`` manifest), so ``main()`` re-launches itself once
 through the ``runas`` verb. A manifest would make *every* launch of the exe
-elevate - including the settings window, which must stay unelevated (NFR-5)
+elevate - including the settings window, which must stay unelevated
 and is started from the very same exe with ``--settings``.
 
 The guard against a prompt loop is ``--no-elevate`` on the relaunched command
@@ -19,7 +19,7 @@ promise it inherits environment variables set here. Never remove
 ``--no-elevate`` from ``child_command`` on the strength of the env var alone.
 
 Nothing here elevates the settings window: it is spawned with ``--settings``,
-which :func:`should_elevate` never elevates (NFR-5). ``--set`` (the device-id /
+which :func:`should_elevate` never elevates. ``--set`` (the device-id /
 level probe) and ``--dry-run`` opt out too, so their output stays on the
 caller's terminal instead of a detached elevated process.
 """
@@ -147,7 +147,7 @@ def _shell_execute_runas(executable: str, params: str, directory: str | None = N
     The return is an ``HINSTANCE``, i.e. pointer-width. Without an explicit
     ``restype`` ctypes assumes ``c_int`` and truncates it on 64-bit, which can
     turn a successful launch into an apparent failure - the same trap that once
-    broke ``SetWindowsHookEx`` (see DESIGN). Declaring it is suppressed rather
+    broke ``SetWindowsHookEx``. Declaring it is suppressed rather
     than required so tests can substitute a plain callable.
     """
     fn = ctypes.windll.shell32.ShellExecuteW
@@ -185,12 +185,12 @@ def relaunch_elevated(argv: Sequence[str]) -> int:
     return 1
 
 
-# --- de-elevated spawn for the settings window (NFR-5) ---------------------
+# --- de-elevated spawn for the settings window -----------------------------
 #
 # The daemon runs elevated, and a plain ``subprocess.Popen`` from an elevated
 # parent hands the child the *same* admin token - so the settings window would
-# run elevated and write ``config.toml`` with an admin-owned ACL. NFR-5 says the
-# window and every config write stay unelevated. When we are already admin we
+# run elevated and write ``config.toml`` with an admin-owned ACL. The
+# window and every config write must stay unelevated. When we are already admin we
 # therefore hand the launch to Explorer (below); when we are not elevated a
 # plain ``Popen`` is already correct.
 
@@ -260,12 +260,12 @@ def _spawn_via_explorer(executable: str, params: list[str]) -> None:
 
 
 def spawn_settings(config_path: object | None = None) -> None:
-    """Open the settings window as an **unelevated** child process (NFR-5).
+    """Open the settings window as an **unelevated** child process.
 
     From an elevated daemon this hands the launch to Explorer (medium
     integrity); run unelevated (a dev running ``--no-elevate``) a plain
     ``Popen`` is already right. Never uses the ``runas`` verb - that would
-    *raise* the integrity, the opposite of what NFR-5 needs.
+    *raise* the integrity, the opposite of what is needed here.
 
     Creating the shortcut + spawning can take a beat; the caller invokes this
     off the message-pump thread (see ``app._launch_settings``) so a slow spawn

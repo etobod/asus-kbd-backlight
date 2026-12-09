@@ -2,7 +2,7 @@
 
 Real configuration lives outside the source tree, in a TOML file at
 ``%APPDATA%\\asus-kbd-backlight\\config.toml``. Every key is optional; missing
-keys fall back to the defaults below (FR-4).
+keys fall back to the defaults below.
 """
 
 from __future__ import annotations
@@ -33,8 +33,8 @@ DEFAULT_TIMEOUT = 3.0
 # Brightness while typing: 1 = 33%, 2 = 66%, 3 = 100%. 0 is "off".
 DEFAULT_ON_LEVEL = 1
 
-# Register a Task Scheduler logon entry so the daemon starts elevated at logon
-# (FR-12). On by default; the elevated daemon reconciles the actual task.
+# Register a Task Scheduler logon entry so the daemon starts elevated at logon.
+# On by default; the elevated daemon reconciles the actual task.
 DEFAULT_AUTOSTART = True
 
 
@@ -140,7 +140,7 @@ def load_bytes(raw: bytes) -> Config:
 def save(cfg: Config, path: Path | None = None) -> Path:
     """Write ``cfg`` to ``path`` (or the default location) atomically.
 
-    The file is the single source of truth (FR-11): the settings window calls
+    The file is the single source of truth: the settings window calls
     this, then exits, and the running daemon picks the change up on its next
     poll. Written to a sibling ``*.tmp`` and ``os.replace``-d into place so a
     concurrent reader never sees a half-written file. Returns the path written.
@@ -156,7 +156,7 @@ def save(cfg: Config, path: Path | None = None) -> Path:
     # comparison that raises before here if device_id isn't already an int.
     device_id = cfg.device_id
     body = (
-        "# Written by asus-kbd-backlight. Hand-edits are picked up live (FR-11),\n"
+        "# Written by asus-kbd-backlight. Hand-edits are picked up live,\n"
         "# but saving from the settings window rewrites this file and does not\n"
         "# keep comments or unrecognised keys.\n"
         f"timeout = {cfg.timeout!r}\n"
