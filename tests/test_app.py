@@ -218,6 +218,28 @@ def test_autostart_reconciler_skips_a_request_superseded_before_it_ran(queued_th
     assert calls == [False]
 
 
+def test_install_tray_keeps_the_tray_when_the_icon_add_fails(monkeypatch):
+    from unittest.mock import Mock
+
+    from asus_kbd_backlight import tray as tray_mod
+
+    # The shell refuses NIM_ADD; every other message succeeds.
+    notify = Mock(side_effect=lambda msg, *a, **k: 0 if msg == tray_mod.NIM_ADD else 1)
+    monkeypatch.setattr(tray_mod._shell32, "Shell_NotifyIconW", notify)
+    user32 = Mock()
+    user32.CreateWindowExW.return_value = 4321
+    user32.DefWindowProcW.return_value = 0
+    monkeypatch.setattr(tray_mod, "_user32", user32)
+    monkeypatch.setattr(tray_mod.TrayIcon, "_load_icon", lambda self: None)
+
+    controller = SimpleNamespace(paused=False, config=SimpleNamespace(timeout=3.0))
+
+    result = app._install_tray(controller)
+
+    assert isinstance(result, tray_mod.TrayIcon)
+    assert result._hwnd == 4321  # the hidden window is kept for a later add
+
+
 def test_set_one_shot_sets_the_level_and_exits_zero(caplog, tmp_path):
     # v0.1 gap: `--set LEVEL --dry-run` drives the NullBacklight once and returns
     # 0 without starting the hook, the worker, the tray or the message loop.

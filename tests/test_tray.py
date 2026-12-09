@@ -239,6 +239,157 @@ def test_remove_frees_the_icon_and_is_reentrant_via_wm_destroy(win32, callbacks,
     assert t._hwnd is None
 
 
+@pytest.fixture
+def stubbed_user32(monkeypatch):
+    """Replace the whole user32 surface: every window call is a Mock, the
+    window gets a fixed fake handle, and DefWindowProcW answers 0."""
+    user32 = Mock()
+    user32.CreateWindowExW.return_value = 4321
+    user32.DefWindowProcW.return_value = 0
+    monkeypatch.setattr(tray_mod, "_user32", user32)
+    return user32
+
+
+def test_failed_icon_add_keeps_the_window_and_does_not_quit(win32, callbacks, stubbed_user32):
+    # The shell refuses NIM_ADD (e.g. Explorer not up yet at logon); every
+    # other Shell_NotifyIconW message still succeeds.
+    win32.notify.side_effect = lambda msg, *a, **k: 0 if msg == tray_mod.NIM_ADD else 1
+    t = _tray(callbacks)
+
+    t.install()  # must not raise
+
+    stubbed_user32.DestroyWindow.assert_not_called()
+    stubbed_user32.PostQuitMessage.assert_not_called()
+    assert t._hwnd == 4321  # the window survives so TaskbarCreated can re-add
+
+
+def test_wm_destroy_does_not_post_quit(win32, callbacks, stubbed_user32):
+    t = _tray(callbacks)
+    t._hwnd = 4321  # pretend install() ran
+    t._wndproc(4321, tray_mod.WM_DESTROY, 0, 0)
+    stubbed_user32.PostQuitMessage.assert_not_called()
+
+
+def test_no_modify_while_the_icon_is_not_shown(win32, callbacks):
+    tip = ["off after 3s"]
+    t = TrayIcon(
+        on_settings=callbacks.settings, on_toggle_pause=callbacks.toggle,
+        on_quit=callbacks.quit, status_provider=lambda: tip[0],
+    )
+    t._hwnd = 77            # the window exists ...
+    t._icon_missing = True  # ... but the shell refused the icon
+    tip[0] = "off after 30s"
+    win32.notify.reset_mock()
+
+    t._wndproc(77, tray_mod.WM_TIMER, tray_mod._TOOLTIP_TIMER_ID, 0)
+    t.set_paused(True)
+
+    modifies = [c for c in win32.notify.call_args_list if c.args[0] == tray_mod.NIM_MODIFY]
+    assert modifies == []
+
+
+def _refuse_add(msg, *a, **k):
+    # The shell refuses NIM_ADD (Explorer not up yet); every other message succeeds.
+    return 0 if msg == tray_mod.NIM_ADD else 1
+
+
+def _modifies(notify):
+    return [c for c in notify.call_args_list if c.args[0] == tray_mod.NIM_MODIFY]
+
+
+def test_retry_timer_adds_the_icon_and_stops(win32, callbacks, stubbed_user32):
+    win32.notify.side_effect = _refuse_add
+    t = TrayIcon(
+        on_settings=callbacks.settings, on_toggle_pause=callbacks.toggle,
+        on_quit=callbacks.quit, status_provider=lambda: "off after 3s",
+    )
+    t.install()  # NIM_ADD refused -> retry timer armed
+
+    # The shell is up now: the next retry tick's NIM_ADD succeeds.
+    win32.notify.side_effect = None
+    win32.notify.return_value = 1
+    win32.notify.reset_mock()
+    stubbed_user32.reset_mock()
+
+    t._wndproc(4321, tray_mod.WM_TIMER, tray_mod._RETRY_TIMER_ID, 0)
+
+    adds = [c for c in win32.notify.call_args_list if c.args[0] == tray_mod.NIM_ADD]
+    assert len(adds) == 1
+    killed = [c.args[:2] for c in stubbed_user32.KillTimer.call_args_list]
+    assert (4321, tray_mod._RETRY_TIMER_ID) in killed
+    started = [c.args[:2] for c in stubbed_user32.SetTimer.call_args_list]
+    assert (4321, tray_mod._TOOLTIP_TIMER_ID) in started
+
+    # The icon is marked shown: a pause change now pushes NIM_MODIFY.
+    win32.notify.reset_mock()
+    t.set_paused(True)
+    assert len(_modifies(win32.notify)) == 1
+
+
+def test_taskbar_created_adds_the_icon_after_a_failed_install(win32, callbacks, stubbed_user32):
+    for retries_gave_up in (False, True):
+        win32.notify.side_effect = _refuse_add
+        t = _tray(callbacks)
+        t.install()  # NIM_ADD refused
+        if retries_gave_up:
+            for _ in range(30):  # every retry tick is refused too
+                t._wndproc(4321, tray_mod.WM_TIMER, tray_mod._RETRY_TIMER_ID, 0)
+
+        # Explorer (re)starts and broadcasts TaskbarCreated; NIM_ADD now succeeds.
+        win32.notify.side_effect = None
+        win32.notify.return_value = 1
+        win32.notify.reset_mock()
+
+        t._wndproc(4321, t._taskbar_created, 0, 0)
+
+        adds = [c for c in win32.notify.call_args_list if c.args[0] == tray_mod.NIM_ADD]
+        assert len(adds) == 1, f"retries_gave_up={retries_gave_up}"
+
+        # Marked shown: set_paused() is no longer swallowed.
+        win32.notify.reset_mock()
+        t.set_paused(True)
+        assert len(_modifies(win32.notify)) == 1, f"retries_gave_up={retries_gave_up}"
+
+
+def test_retry_gives_up_after_the_limit(win32, callbacks, stubbed_user32):
+    win32.notify.side_effect = _refuse_add
+    t = _tray(callbacks)
+    t.install()  # NIM_ADD refused -> retry timer armed
+    stubbed_user32.reset_mock()
+
+    for _ in range(30):  # the plan's limit: 30 tries, 2 s apart
+        t._wndproc(4321, tray_mod.WM_TIMER, tray_mod._RETRY_TIMER_ID, 0)
+
+    killed = [c.args[:2] for c in stubbed_user32.KillTimer.call_args_list]
+    assert killed == [(4321, tray_mod._RETRY_TIMER_ID)]
+
+    win32.notify.reset_mock()
+    t._wndproc(4321, tray_mod.WM_TIMER, tray_mod._RETRY_TIMER_ID, 0)  # a late tick
+    adds = [c for c in win32.notify.call_args_list if c.args[0] == tray_mod.NIM_ADD]
+    assert adds == []
+
+
+def test_install_lets_taskbar_created_through_uipi(win32, callbacks, stubbed_user32):
+    stubbed_user32.RegisterWindowMessageW.return_value = 0xC123
+    t = _tray(callbacks)
+    t.install()
+    stubbed_user32.ChangeWindowMessageFilterEx.assert_called_once()
+    hwnd, msg, action = stubbed_user32.ChangeWindowMessageFilterEx.call_args.args[:3]
+    assert (hwnd, msg, action) == (4321, 0xC123, 1)  # MSGFLT_ALLOW
+
+
+def test_remove_kills_the_retry_timer(win32, callbacks, stubbed_user32):
+    win32.notify.side_effect = _refuse_add
+    t = _tray(callbacks)
+    t.install()  # NIM_ADD refused -> retry timer armed
+    stubbed_user32.reset_mock()
+
+    t.remove()
+
+    killed = [c.args[:2] for c in stubbed_user32.KillTimer.call_args_list]
+    assert (4321, tray_mod._RETRY_TIMER_ID) in killed
+
+
 def test_a_raising_quit_callback_still_posts_wm_quit(win32, callbacks):
     # WM_CLOSE / WM_QUERYENDSESSION reach _quit straight off the WndProc
     # boundary; a raising on_quit must not skip PostQuitMessage.

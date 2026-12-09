@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- The app no longer exits at logon when the taskbar is not ready yet; it keeps
+  running without the tray icon.
+- The tray icon now appears once the taskbar is up,
+  and comes back after an Explorer restart.
+
 ## [0.2.1] - 2026-09-11
 
 The settings window, made to look like it belongs on a 2026 desktop, and a

@@ -53,6 +53,8 @@ NIF_MESSAGE = 0x00000001
 NIF_ICON = 0x00000002
 NIF_TIP = 0x00000004
 
+MSGFLT_ALLOW = 1  # ChangeWindowMessageFilterEx action
+
 # --- menus ---------------------------------------------------------------
 MF_STRING = 0x00000000
 MF_SEPARATOR = 0x00000800
@@ -70,6 +72,12 @@ _TIP_MAX = 128
 # this is how a live config reload's new timeout reaches the tooltip (FR-11).
 _TOOLTIP_TIMER_ID = 1
 _TOOLTIP_TIMER_MS = 2000
+
+# After a refused NIM_ADD (the taskbar is not up yet at a fast logon), retry
+# the add on this timer; TaskbarCreated stays the path after the last try.
+_RETRY_TIMER_ID = 2
+_RETRY_TIMER_MS = 2000
+_RETRY_MAX_TRIES = 30
 
 
 class NOTIFYICONDATAW(ctypes.Structure):
@@ -155,6 +163,10 @@ _user32.LoadImageW.argtypes = (
     wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT,
     ctypes.c_int, ctypes.c_int, wintypes.UINT,
 )
+_user32.ChangeWindowMessageFilterEx.restype = wintypes.BOOL
+_user32.ChangeWindowMessageFilterEx.argtypes = (
+    wintypes.HWND, wintypes.UINT, wintypes.DWORD, ctypes.c_void_p
+)
 _shell32.Shell_NotifyIconW.restype = wintypes.BOOL
 _shell32.Shell_NotifyIconW.argtypes = (wintypes.DWORD, ctypes.POINTER(NOTIFYICONDATAW))
 
@@ -197,6 +209,8 @@ class TrayIcon:
         self._paused = False
         self._last_tip: str | None = None
         self._hwnd: int | None = None
+        self._icon_missing = False
+        self._retries_left = 0  # > 0 while the retry timer runs
         self._hicon: int | None = None
         self._icon_paused_state: bool | None = None  # which state _hicon reflects
         self._proc = WNDPROC(self._wndproc)  # keep a ref so it is not GC'd
@@ -243,7 +257,7 @@ class TrayIcon:
     def set_paused(self, paused: bool) -> None:
         """Update the remembered state and, if installed, the live tooltip."""
         self._paused = paused
-        if self._hwnd is not None:
+        if self._hwnd is not None and not self._icon_missing:
             self._notify(NIM_MODIFY)
 
     # -- window / shell plumbing ---------------------------------------------
@@ -253,10 +267,13 @@ class TrayIcon:
             self._dispatch(wparam & 0xFFFF)
             return 0
         if msg == WM_TIMER and wparam == _TOOLTIP_TIMER_ID:
-            if self._hwnd is not None:
+            if self._hwnd is not None and not self._icon_missing:
                 tip = self.tooltip()  # compute once; _notify reuses it below
                 if tip != self._last_tip:
                     self._notify(NIM_MODIFY, tip=tip)  # a reloaded timeout reached us
+            return 0
+        if msg == WM_TIMER and wparam == _RETRY_TIMER_ID:
+            self._retry_add()
             return 0
         if msg == WM_TRAYICON:
             event = lparam & 0xFFFF
@@ -272,11 +289,15 @@ class TrayIcon:
             self._quit()
             return 0
         if msg == WM_DESTROY:
+            # No PostQuitMessage here: only Quit, WM_CLOSE and the end of the
+            # session end the app (_quit posts WM_QUIT itself).
             self.remove()
-            _user32.PostQuitMessage(0)
             return 0
         if msg == self._taskbar_created:
-            self._notify(NIM_ADD)  # Explorer restarted - put the icon back
+            # Explorer (re)started - put the icon back, or add it for the
+            # first time when the taskbar was not up at install().
+            if self._notify(NIM_ADD):
+                self._icon_shown()
             return 0
         return _user32.DefWindowProcW(hwnd, msg, wparam, lparam)
 
@@ -300,8 +321,11 @@ class TrayIcon:
             _user32.DestroyIcon(self._hicon)
             self._hicon = None
 
-    def _notify(self, message: int, *, tip: str | None = None) -> bool:
+    def _notify(self, message: int, *, tip: str | None = None, quiet: bool = False) -> bool:
         """One ``Shell_NotifyIcon`` call. ``message`` is NIM_ADD/MODIFY/DELETE.
+
+        ``quiet`` logs a failure at debug level (the retry ticks, which would
+        otherwise write a warning every 2 s while the taskbar is not up).
 
         ``tip``, when given, is a tooltip string already computed by the
         caller (the ``WM_TIMER`` handler, which must compare it against
@@ -337,7 +361,10 @@ class TrayIcon:
             data.hIcon = self._hicon
         ok = bool(_shell32.Shell_NotifyIconW(message, ctypes.byref(data)))
         if not ok:
-            log.warning("Shell_NotifyIcon(%d) failed - tray icon may be missing", message)
+            log.log(
+                logging.DEBUG if quiet else logging.WARNING,
+                "Shell_NotifyIcon(%d) failed - tray icon may be missing", message,
+            )
         return ok
 
     def _show_menu(self) -> None:
@@ -378,8 +405,9 @@ class TrayIcon:
         """Register the window class, create the hidden window, add the icon.
 
         Must be called on the thread that runs the message loop. Raises
-        ``OSError`` on failure; the caller logs it and continues headless
-        (NFR-7).
+        ``OSError`` when the window cannot be created; the caller logs it and
+        continues headless (NFR-7). A refused icon add is not an error: the
+        window stays and the icon is marked missing.
         """
         if self._hwnd is not None:
             return
@@ -391,12 +419,54 @@ class TrayIcon:
         if not hwnd:
             raise ctypes.WinError(ctypes.get_last_error())
         self._hwnd = hwnd
+        # The daemon is elevated and Explorer is not: without this, UIPI
+        # drops Explorer's TaskbarCreated broadcast before it reaches us.
+        if not _user32.ChangeWindowMessageFilterEx(
+            hwnd, self._taskbar_created, MSGFLT_ALLOW, None
+        ):
+            log.debug(
+                "ChangeWindowMessageFilterEx failed (error %d)", ctypes.get_last_error()
+            )
         if not self._notify(NIM_ADD):
-            self.remove()
-            raise OSError("Shell_NotifyIcon(NIM_ADD) failed")
+            # At a fast logon Explorer's taskbar may not be up yet. Keep the
+            # hidden window (the app keeps running) and add the icon later.
+            self._icon_missing = True
+            log.warning(
+                "tray icon not added yet - the taskbar may not be ready; will retry"
+            )
+            self._retries_left = _RETRY_MAX_TRIES
+            _user32.SetTimer(hwnd, _RETRY_TIMER_ID, _RETRY_TIMER_MS, None)
+            return
+        self._icon_shown()
+
+    def _icon_shown(self) -> None:
+        """Bookkeeping after a successful ``NIM_ADD``: the icon is on the
+        taskbar, the retry timer stops and the tooltip timer runs."""
+        self._icon_missing = False
+        self._stop_retry()
         if self._status_provider is not None:
-            _user32.SetTimer(hwnd, _TOOLTIP_TIMER_ID, _TOOLTIP_TIMER_MS, None)
+            # Re-arming an existing timer id only resets its interval.
+            _user32.SetTimer(self._hwnd, _TOOLTIP_TIMER_ID, _TOOLTIP_TIMER_MS, None)
         log.info("tray icon installed")
+
+    def _stop_retry(self) -> None:
+        if self._retries_left > 0:
+            self._retries_left = 0
+            _user32.KillTimer(self._hwnd, _RETRY_TIMER_ID)
+
+    def _retry_add(self) -> None:
+        """One retry tick after a refused ``NIM_ADD``."""
+        if self._retries_left <= 0 or self._hwnd is None:
+            return  # a tick already queued when the timer was killed
+        self._retries_left -= 1
+        if self._notify(NIM_ADD, quiet=True):
+            self._icon_shown()
+        elif self._retries_left == 0:
+            _user32.KillTimer(self._hwnd, _RETRY_TIMER_ID)
+            log.warning(
+                "tray icon still not added after %d tries; waiting for the taskbar",
+                _RETRY_MAX_TRIES,
+            )
 
     def remove(self) -> None:
         """Delete the icon and destroy the window.
@@ -410,6 +480,7 @@ class TrayIcon:
             return
         if self._status_provider is not None:
             _user32.KillTimer(self._hwnd, _TOOLTIP_TIMER_ID)
+        self._stop_retry()
         self._notify(NIM_DELETE)  # needs _hwnd, so do it first
         self._destroy_icon()
         hwnd, self._hwnd = self._hwnd, None

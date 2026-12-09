@@ -39,3 +39,12 @@ config.local.toml
 # Compiled binary (built locally via scripts\build.ps1, not committed)
 /asus-kbd-backlight.exe
 *.exe
+
+# masterskills: workflow files, never in git
+loc/
+
+# masterskills: launcher for this machine, never in git
+claude.bat
+
+# masterskills: launcher for this machine, never in git
+open-code.bat
