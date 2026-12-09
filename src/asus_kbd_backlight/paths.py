@@ -1,8 +1,9 @@
 """Locating bundled assets, frozen or not.
 
 PyInstaller unpacks ``--add-data`` payloads into a temporary directory whose
-path it exposes as ``sys._MEIPASS``. Running from a source checkout there is no
-such directory and the files sit in ``assets/`` next to the package.
+path it exposes as ``sys._MEIPASS``. Not frozen (a source checkout, an editable
+or a regular pip install) the icons are package data in ``assets/`` inside the
+package.
 """
 
 from __future__ import annotations
@@ -14,10 +15,10 @@ from pathlib import Path
 def asset_dir() -> Path:
     """Directory holding the bundled assets. May not exist."""
     meipass = getattr(sys, "_MEIPASS", None)
-    if meipass is not None:  # frozen: --add-data "assets;assets"
+    if meipass is not None:  # frozen: build.ps1's --add-data "...;assets"
         return Path(meipass) / "assets"
-    # src/asus_kbd_backlight/paths.py -> repo root
-    return Path(__file__).resolve().parents[2] / "assets"
+    # package data (pyproject's package-data), shipped by every pip install
+    return Path(__file__).resolve().parent / "assets"
 
 
 def asset(name: str) -> Path | None:

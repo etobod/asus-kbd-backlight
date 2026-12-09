@@ -30,6 +30,24 @@ python -m asus_kbd_backlight --dry-run   # logic only, backlight untouched
 python -m asus_kbd_backlight             # live
 ```
 
+## Releasing
+
+1. Bump the version in both `pyproject.toml` and
+   `src/asus_kbd_backlight/__init__.py` (`tests/test_version.py` checks they
+   match).
+2. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and
+   add a new empty `## [Unreleased]` above it.
+3. Commit, then tag and push the tag:
+
+   ```powershell
+   git tag vX.Y.Z
+   git push origin vX.Y.Z
+   ```
+
+The `Release` workflow (`.github/workflows/release.yml`) runs ruff and pytest,
+builds both exes, and publishes a GitHub Release with the exes, their
+`SHA256SUMS.txt` and the version's CHANGELOG section as notes.
+
 ## Reporting a model
 
 Open an issue using the **Model report** template, or a PR adding a row to the

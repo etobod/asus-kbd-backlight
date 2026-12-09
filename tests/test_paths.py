@@ -1,12 +1,30 @@
 """Asset lookup, frozen and from a source checkout."""
 
 import sys
+from pathlib import Path
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:  # pragma: no cover - Python 3.10
+    import tomli as tomllib
 
 from asus_kbd_backlight import paths
 
+PACKAGE = Path(__file__).resolve().parents[1] / "src" / "asus_kbd_backlight"
+PYPROJECT = Path(__file__).resolve().parents[1] / "pyproject.toml"
 
-def test_asset_dir_points_at_the_repo_assets_when_not_frozen():
-    assert paths.asset_dir() == paths.Path(__file__).resolve().parents[1] / "assets"
+
+def test_asset_dir_points_at_the_package_assets_when_not_frozen():
+    assert paths.asset_dir() == PACKAGE / "assets"
+
+
+def test_package_data_ships_both_icons():
+    # A regular `pip install git+...` installs only what package-data names;
+    # without the icons the tray and settings window fall back to defaults.
+    setuptools = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["tool"]["setuptools"]
+    patterns = setuptools["package-data"]["asus_kbd_backlight"]
+    shipped = {p.name for pattern in patterns for p in PACKAGE.glob(pattern)}
+    assert {"icon.ico", "icon-paused.ico"} <= shipped
 
 
 def test_asset_dir_follows_meipass_when_frozen(monkeypatch, tmp_path):

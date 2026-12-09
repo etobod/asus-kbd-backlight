@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "asus-kbd-backlight"
-version = "0.2.1"
+version = "0.2.2"
 description = "Keyboard-only idle timeout for the keyboard backlight on ASUS laptops."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -36,11 +36,14 @@ dev = [
 asus-kbd-backlight = "asus_kbd_backlight.app:main"
 
 [project.urls]
-Homepage = "https://github.com/t22901341/asus-kbd-backlight"
-Issues = "https://github.com/t22901341/asus-kbd-backlight/issues"
+Homepage = "https://github.com/etobod/asus-kbd-backlight"
+Issues = "https://github.com/etobod/asus-kbd-backlight/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+asus_kbd_backlight = ["assets/*.ico"]
 
 [tool.ruff]
 line-length = 100

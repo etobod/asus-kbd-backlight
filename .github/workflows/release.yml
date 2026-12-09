@@ -1,0 +1,68 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        id: setup-python
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: python -m pip install -e ".[dev]" pyinstaller
+      - name: Lint
+        run: ruff check .
+      - name: Test
+        run: pytest -q
+      - name: Build
+        env:
+          PYTHON: ${{ steps.setup-python.outputs.python-path }}
+        run: .\scripts\build.ps1
+      - name: Checksums
+        run: |
+          $lines = foreach ($f in "asus-kbd-backlight.exe", "asus-kbd-backlight-debug.exe") {
+            "{0}  {1}" -f (Get-FileHash -Algorithm SHA256 $f).Hash.ToLower(), $f
+          }
+          Set-Content -Path SHA256SUMS.txt -Value $lines -Encoding ascii
+      - name: Release notes from CHANGELOG.md
+        id: notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $version = $env:TAG -replace '^v', ''
+          $text = @(Get-Content CHANGELOG.md)
+          $start = $null
+          $end = $text.Count
+          for ($i = 0; $i -lt $text.Count; $i++) {
+            if ($null -eq $start) {
+              if ($text[$i] -match ('^## \[' + [regex]::Escape($version) + '\]')) { $start = $i + 1 }
+            } elseif ($text[$i] -match '^## \[') {
+              $end = $i
+              break
+            }
+          }
+          if ($null -ne $start -and $start -lt $end) {
+            $text[$start..($end - 1)] | Set-Content -Path release-notes.md -Encoding utf8
+            "found=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          } else {
+            "found=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          HAS_NOTES: ${{ steps.notes.outputs.found }}
+        run: |
+          $notes = if ($env:HAS_NOTES -eq 'true') { @('--notes-file', 'release-notes.md') } else { @('--generate-notes') }
+          gh release create $env:TAG asus-kbd-backlight.exe asus-kbd-backlight-debug.exe SHA256SUMS.txt --title $env:TAG @notes

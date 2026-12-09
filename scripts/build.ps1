@@ -33,6 +33,8 @@ foreach ($name in "py", "python3", "python") {
     $src = (Get-Command $name -ErrorAction SilentlyContinue).Source
     if ($src -and $src -notmatch '\\WindowsApps\\') { $candidates += $src }
 }
+# An explicit interpreter (the release workflow's setup-python) goes first.
+if ($env:PYTHON) { $candidates = @($env:PYTHON) + $candidates }
 foreach ($c in $candidates) {
     if ((Test-Path $c) -and (Test-RealPython $c)) { $py = $c; break }
 }
@@ -41,21 +43,24 @@ Write-Host "Using interpreter: $py"
 
 $root = (Get-Location).Path
 
-if (-not ((Test-Path "assets\icon.ico") -and (Test-Path "assets\icon-paused.ico"))) {
+$icons = "src\asus_kbd_backlight\assets"
+if (-not ((Test-Path "$icons\icon.ico") -and (Test-Path "$icons\icon-paused.ico"))) {
     & $py scripts\make-icon.py
     if ($LASTEXITCODE -ne 0) { throw "make-icon.py failed" }
 }
 
 # --add-data / --icon sources are resolved relative to the .spec file, which
 # --specpath puts under build\; give them absolute paths so they still point at
-# the repo's assets\.
+# the package's assets\.
 $common = @(
     "--onefile", "--clean", "--noconfirm",
     "--paths", "src",
     "--distpath", "build\dist", "--workpath", "build\work", "--specpath", "build",
-    # tray + settings-window icons, resolved at runtime via sys._MEIPASS
-    "--icon", "$root\assets\icon.ico",
-    "--add-data", "$root\assets;assets",
+    # tray + settings-window icons, resolved at runtime via sys._MEIPASS; only
+    # the two .ico files (package data, see paths.asset_dir)
+    "--icon", "$root\$icons\icon.ico",
+    "--add-data", "$root\$icons\icon.ico;assets",
+    "--add-data", "$root\$icons\icon-paused.ico;assets",
     # lazily imported (backlight.py / autostart.py), so PyInstaller can miss them
     "--hidden-import", "win32com.client",
     "--hidden-import", "pythoncom",

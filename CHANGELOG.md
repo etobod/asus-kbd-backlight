@@ -6,16 +6,30 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-09
+
+### Added
+- Releases are built by GitHub Actions from a `v*` tag and carry both exes and
+  their SHA-256 checksums.
+
 ### Changed
 - The design documents under `docs/` are removed, and the sample config is now
   `config.example.toml` at the repo root.
 - The header comment written into `config.toml` no longer cites a requirement id.
+- The README gives install paths that work: the prebuilt exe from the latest
+  GitHub Release (with `SHA256SUMS.txt`), `pip install` from the git repository,
+  and a ready prompt for Claude Code. The old `pip install asus-kbd-backlight`
+  never worked: the package is not on PyPI.
+- The two tray icons move into the package (`src/asus_kbd_backlight/assets/`),
+  and the exe bundles only them; `assets/` keeps the README's images.
 
 ### Fixed
 - The app no longer exits at logon when the taskbar is not ready yet; it keeps
   running without the tray icon.
 - The tray icon now appears once the taskbar is up,
   and comes back after an Explorer restart.
+- A regular `pip install` now ships the tray icons; before, the tray and the
+  settings window showed default icons and Pause did not change the icon.
 
 ## [0.2.1] - 2026-09-11
 

@@ -1,4 +1,8 @@
-"""Generate assets/icon.ico and assets/icon-paused.ico.
+"""Generate the tray icons and the README's PNG.
+
+src/asus_kbd_backlight/assets/icon.ico and icon-paused.ico are package data
+(every install path ships them); assets/icon.png stays at the repo root for the
+README header.
 
 Stdlib only — no Pillow, no ImageMagick, no Inkscape. The icon is drawn
 procedurally rather than rasterised from an SVG so that regenerating it needs
@@ -10,7 +14,7 @@ The design (the settings window's night palette): a backlit keycap on a deep
 navy ground with a soft rose glow leaking out from under it. The paused variant is the same shape
 desaturated, with the glow removed - it must read as "off" at 16 px.
 
-Both .ico files are committed, so this script only runs when the design
+All three files are committed, so this script only runs when the design
 changes.
 """
 
@@ -23,6 +27,7 @@ import zlib
 from pathlib import Path
 
 SIZES = (16, 24, 32, 48, 256)
+PNG_SIZE = 128  # assets/icon.png, for the README
 SS = 4  # supersampling factor -> cheap antialiasing
 
 # Palette (the settings window's PALETTE). RGB, 0-255.
@@ -168,13 +173,21 @@ def build_ico(*, paused: bool) -> bytes:
     return header + entries + blobs
 
 
-def main() -> int:
-    out = Path(__file__).resolve().parents[1] / "assets"
-    out.mkdir(exist_ok=True)
+def main(out: Path | None = None) -> int:
+    """Write all three files to ``out``, or each to its place in the repo."""
+    root = Path(__file__).resolve().parents[1]
+    ico_dir = out or root / "src" / "asus_kbd_backlight" / "assets"
+    png_dir = out or root / "assets"
+    for directory in (ico_dir, png_dir):
+        directory.mkdir(exist_ok=True)
     for name, paused in (("icon.ico", False), ("icon-paused.ico", True)):
-        path = out / name
+        path = ico_dir / name
         path.write_bytes(build_ico(paused=paused))
         print(f"wrote {path} ({path.stat().st_size} bytes)")
+    # GitHub cannot show an .ico, so the README header uses this PNG render.
+    path = png_dir / "icon.png"
+    path.write_bytes(render(PNG_SIZE, paused=False))
+    print(f"wrote {path} ({path.stat().st_size} bytes)")
     return 0
 
 
