@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import ctypes
 import logging
+import sys
 from collections.abc import Callable
 from ctypes import wintypes
 
@@ -168,6 +169,49 @@ _user32.ChangeWindowMessageFilterEx.argtypes = (
 )
 _shell32.Shell_NotifyIconW.restype = wintypes.BOOL
 _shell32.Shell_NotifyIconW.argtypes = (wintypes.DWORD, ctypes.POINTER(NOTIFYICONDATAW))
+
+
+def _load_uxtheme():
+    """Load ``uxtheme.dll``; the tests replace this with a fake DLL."""
+    return ctypes.WinDLL("uxtheme")
+
+
+_UXTHEME_SET_PREFERRED_APP_MODE = 135  # SetPreferredAppMode(mode)
+_UXTHEME_FLUSH_MENU_THEMES = 136  # FlushMenuThemes()
+_APP_MODE_FORCE_DARK = 2
+_DARK_MENU_MIN_BUILD = 18362  # Windows 10 1903
+
+
+def _force_dark_menus() -> None:
+    """Make this process's popup menus (the tray menu) dark.
+
+    Windows has no documented switch for dark Win32 menus. ``uxtheme.dll``
+    exports two undocumented entry points by ordinal only, present since
+    Windows 10 1903 and used the same way by Notepad++, PowerToys and others:
+    135 ``SetPreferredAppMode`` and 136 ``FlushMenuThemes``. ForceDark (2), not
+    AllowDark (1): the settings window is always dark, so the menu stays dark
+    whatever the Windows light/dark setting. The mode is process-wide; the
+    daemon has no other themed UI.
+
+    Before 1903 the ordinals are not called at all: on 1809 ordinal 135 is
+    ``AllowDarkModeForApp(BOOL)``, and on older builds it may be another
+    export, which a call with the wrong arguments could crash. There, and when
+    the DLL or an ordinal is missing, the menu stays light: a debug log line,
+    and the tray installs as before.
+    """
+    build = sys.getwindowsversion().build
+    if build < _DARK_MENU_MIN_BUILD:
+        log.debug("dark tray menu needs Windows build %d+, this is %d",
+                  _DARK_MENU_MIN_BUILD, build)
+        return
+    try:
+        dll = _load_uxtheme()
+        set_preferred_app_mode = dll[_UXTHEME_SET_PREFERRED_APP_MODE]
+        flush_menu_themes = dll[_UXTHEME_FLUSH_MENU_THEMES]
+        set_preferred_app_mode(_APP_MODE_FORCE_DARK)
+        flush_menu_themes()
+    except (OSError, AttributeError) as exc:
+        log.debug("dark tray menu not available, keeping the light one: %s", exc)
 
 
 class TrayIcon:
@@ -426,6 +470,7 @@ class TrayIcon:
             log.debug(
                 "ChangeWindowMessageFilterEx failed (error %d)", ctypes.get_last_error()
             )
+        _force_dark_menus()
         if not self._notify(NIM_ADD):
             # At a fast logon Explorer's taskbar may not be up yet. Keep the
             # hidden window (the app keeps running) and add the icon later.

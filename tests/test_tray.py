@@ -8,6 +8,7 @@ is stubbed so no test touches the real shell.
 """
 
 import sys
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -26,7 +27,20 @@ def win32(monkeypatch):
     monkeypatch.setattr(tray_mod._shell32, "Shell_NotifyIconW", notify)
     monkeypatch.setattr(tray_mod._user32, "PostQuitMessage", post_quit)
     monkeypatch.setattr(TrayIcon, "_load_icon", lambda self: None)
+    # install() must never reach the real uxtheme.dll from a test.
+    monkeypatch.setattr(tray_mod, "_load_uxtheme", lambda: _RecordingDll([]))
     return Mock(notify=notify, post_quit=post_quit)
+
+
+class _RecordingDll:
+    """A uxtheme stand-in: ``dll[n]`` returns a callable that records
+    ``(n, args)`` in ``calls`` instead of calling into Windows."""
+
+    def __init__(self, calls):
+        self.calls = calls
+
+    def __getitem__(self, ordinal):
+        return lambda *args: self.calls.append((ordinal, args))
 
 
 @pytest.fixture
@@ -435,3 +449,79 @@ def test_a_raising_quit_callback_still_posts_wm_quit(win32, callbacks):
     t = _tray(callbacks)
     t._wndproc(0, tray_mod.WM_CLOSE, 0, 0)  # must not raise
     win32.post_quit.assert_called_once_with(0)
+
+
+class _NoOrdinalsDll:
+    """A uxtheme stand-in whose ordinal lookup fails, as ctypes does for a
+    missing export: ``dll[135]`` / ``dll[136]`` raise AttributeError."""
+
+    def __getitem__(self, ordinal):
+        raise AttributeError(f"function ordinal {ordinal} not found")
+
+
+def _loader_raises_oserror():
+    raise OSError("uxtheme.dll could not be loaded")
+
+
+def test_install_survives_missing_dark_menu_support(
+    win32, callbacks, stubbed_user32, monkeypatch
+):
+    # Pin a 1903+ build so the uxtheme lookups are really attempted.
+    monkeypatch.setattr(
+        tray_mod.sys, "getwindowsversion", lambda: SimpleNamespace(build=18362)
+    )
+    for label, loader in (
+        ("loader raises OSError", _loader_raises_oserror),
+        ("ordinal lookup raises AttributeError", lambda: _NoOrdinalsDll()),
+    ):
+        monkeypatch.setattr(tray_mod, "_load_uxtheme", loader)
+        win32.notify.reset_mock()
+        stubbed_user32.reset_mock()
+        stubbed_user32.CreateWindowExW.return_value = 4321
+        t = _tray(callbacks)
+
+        try:
+            t.install()
+        except Exception as exc:  # noqa: BLE001 - the criterion is "raises nothing"
+            pytest.fail(f"{label}: install() raised {exc!r}")
+
+        stubbed_user32.CreateWindowExW.assert_called_once()
+        assert t._hwnd == 4321, label
+        stubbed_user32.DestroyWindow.assert_not_called()
+        adds = [c for c in win32.notify.call_args_list if c.args[0] == tray_mod.NIM_ADD]
+        assert len(adds) == 1, label
+
+
+def test_install_forces_dark_menus(win32, callbacks, stubbed_user32, monkeypatch):
+    # uxtheme ordinal 135 is SetPreferredAppMode (2 = ForceDark), ordinal 136
+    # is FlushMenuThemes; both once, in that order.
+    calls = []
+    monkeypatch.setattr(tray_mod, "_load_uxtheme", lambda: _RecordingDll(calls))
+    monkeypatch.setattr(  # Windows 10 1903 (18362) and later
+        tray_mod.sys, "getwindowsversion", lambda: SimpleNamespace(build=18362)
+    )
+    t = _tray(callbacks)
+
+    t.install()
+
+    assert calls == [(135, (2,)), (136, ())]
+
+
+def test_install_skips_the_uxtheme_ordinals_before_1903(
+    win32, callbacks, stubbed_user32, monkeypatch
+):
+    # Windows 10 1809 is build 17763: there ordinal 135 is AllowDarkModeForApp,
+    # so neither ordinal may be called; the tray still installs.
+    calls = []
+    monkeypatch.setattr(tray_mod, "_load_uxtheme", lambda: _RecordingDll(calls))
+    monkeypatch.setattr(
+        tray_mod.sys, "getwindowsversion", lambda: SimpleNamespace(build=17763)
+    )
+    t = _tray(callbacks)
+
+    t.install()
+
+    assert calls == []
+    assert t._hwnd == 4321
+    adds = [c for c in win32.notify.call_args_list if c.args[0] == tray_mod.NIM_ADD]
+    assert len(adds) == 1

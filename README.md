@@ -16,7 +16,7 @@
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6.svg" alt="Windows 10 | 11">
 </p>
 
-- Runs in the **system tray** — right-click for Settings / Pause / Quit; the tooltip shows the current timeout.
+- Runs in the **system tray** — right-click for a dark Settings / Pause / Quit menu; the tooltip shows the current timeout.
 - **Elevates itself** on start (one UAC prompt); declining exits cleanly.
 - A dark **settings window** for the timeout and brightness, applied live — no restart, and hand-edits to `config.toml` are picked up the same way.
 - **Starts with Windows** by default, via a Task Scheduler entry it manages itself (no logon UAC prompt).

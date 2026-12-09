@@ -6,6 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+- The tray menu is dark, matching the settings window (Windows 10 1903 and
+  later; older builds keep the light menu).
+
 ## [0.2.2] - 2026-12-09
 
 ### Added
